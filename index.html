@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hand Tracking VR</title>
+<style>
+html,body{margin:0;height:100%;background:#102a43;color:#f0f4f8;font:16px/1.5 system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#menu{position:relative;z-index:1;padding:24px;max-width:32em;margin:auto}
+button{display:block;width:100%;padding:14px;margin:10px 0;font:600 17px system-ui;border:0;border-radius:8px;background:#ffc247;color:#102a43}
+#full{position:fixed;z-index:2;right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));width:auto;margin:0;padding:10px 14px;opacity:.85}
+#full[hidden]{display:none}
+#menu{position:fixed;inset:0;max-width:none;margin:0;padding:0;background:#10c9a0;overflow:hidden}
+#menu[hidden],canvas[hidden]{display:none}
+.screen{position:absolute;inset:0;display:grid;place-items:center;overflow:auto;background:linear-gradient(#0fbd95,#22ecc0);opacity:0;visibility:hidden;transform:scale(1.1);transition:opacity .4s,transform .4s,visibility .4s}
+.screen.on{opacity:1;visibility:visible;transform:none}
+.stage{position:relative;width:min(100vw,calc(100vh * 1.812));aspect-ratio:1080/596;background-size:100% 100%}
+button.spot{position:absolute;margin:0;padding:0;background:transparent;border-radius:12px;transition:background .15s,transform .15s}
+button.spot:active{background:rgba(255,255,255,.35);transform:scale(1.06)}
+button.back{position:absolute;left:2%;top:4%;width:auto;margin:0;padding:8px 14px;background:#111;color:#fff}
+#msg{position:absolute;left:0;right:0;bottom:2%;margin:0;text-align:center;font-weight:700;color:#000}
+.panel{width:min(80vw,28em);color:#000;font-size:18px}
+.panel label{display:block;padding:10px 0}
+canvas{animation:in .5s}
+@keyframes in{from{opacity:0}}
+#loader{position:fixed;inset:0;z-index:5;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s}
+#loader.on{opacity:1;visibility:visible}
+#title{margin:auto 16px;font-size:8vmin;text-align:center;transform:scale(.8);transition:transform .6s}
+#loader.on #title{transform:none}
+.bar{width:70%;height:14px;border-radius:7px;background:#333;overflow:hidden}
+#fill{display:block;height:100%;width:1%;background:#1fd91f}
+#percent{margin:8px 0 8vh;font-weight:700}
+#torch{position:fixed;z-index:2;left:calc(10px + env(safe-area-inset-left));bottom:10px;width:auto;margin:0;padding:10px 14px;opacity:.85}
+#torch[hidden]{display:none}
+#settings{place-items:safe center}
+select{font:inherit;padding:6px;max-width:100%}
+#flip,#back{position:fixed;z-index:2;width:auto;margin:0;padding:10px 14px;opacity:.85}
+#flip{left:50%;transform:translateX(-50%);bottom:10px}
+#back{left:10px;top:10px}
+#flip[hidden],#back[hidden]{display:none}
+</style>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+</head>
+<body>
+<div id="menu">
+<section class="screen on" id="home"><div class="stage" style="background-image:url(menu1.jpg)"><button type="button" class="spot" data-go="games" aria-label="Play" style="left:3.70%;top:25.00%;width:19.44%;height:15.94%"></button><button type="button" class="spot" data-go="settings" aria-label="Settings" style="left:3.70%;top:46.31%;width:33.33%;height:15.10%"></button><button type="button" class="spot" data-go="credits" aria-label="Credits" style="left:3.70%;top:66.11%;width:29.63%;height:13.76%"></button></div></section>
+<section class="screen " id="games"><div class="stage" style="background-image:url(menu2.jpg)"><button type="button" class="spot" data-game="pop" aria-label="Ballons Zerquetschen" style="left:1.94%;top:24.50%;width:45.46%;height:14.09%"></button><button type="button" class="spot" data-game="rain" aria-label="Sterne Fangen" style="left:55.00%;top:25.17%;width:38.15%;height:14.09%"></button><button type="button" class="spot" data-game="dodge" aria-label="Berühre Kein Rot" style="left:1.94%;top:53.69%;width:38.15%;height:14.09%"></button><button type="button" class="spot" data-game="colors" aria-label="Berühre Nur Grün" style="left:54.91%;top:53.69%;width:38.15%;height:14.09%"></button><button type="button" class="back" data-go="home">Zurück</button><p id="msg" role="status"></p></div></section>
+<section class="screen" id="settings"><div class="panel"><h1>Settings</h1><label><input type="checkbox" id="vr"> VR-Brille benutzen</label><label><input type="checkbox" id="swap"> Hände tauschen</label><label>Kamera <select id="camera"><option value="environment" selected>Rückkamera</option><option value="user">Frontkamera / Webcam</option></select></label><label>Framerate <select id="fps"><option value="24">24 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label><label>Tracking-Stärke <select id="strength"><option value="low">Niedrig (schont das Gerät)</option><option value="mid" selected>Mittel</option><option value="high">Hoch (genauer)</option></select></label><button type="button" data-go="home">Zurück</button></div></section>
+<section class="screen" id="credits"><div class="panel"><h1>Credits</h1><p><small>Hand model: "Gilla (gilla vr)" by axo1829 (sketchfab.com/axo1829), CC BY 4.0 (creativecommons.org/licenses/by/4.0). Changed: only the hands are shown, posed by hand tracking.</small></p><button type="button" data-go="home">Zurück</button></div></section>
+</div>
+<div id="loader" aria-live="polite">
+  <h2 id="title"></h2>
+  <div class="bar"><i id="fill"></i></div>
+  <p id="percent">1%</p>
+</div>
+<canvas id="c" hidden></canvas>
+<button id="flip" type="button" hidden>Kamera drehen</button>
+<button id="back" type="button" hidden>Menü</button>
+<button id="torch" type="button" hidden>Licht an</button>
+<button id="full" type="button" hidden>Vollbild</button>
+
+<script>
+// Menu navigation runs on its own, so it works before the tracking library has loaded
+function show(id) { document.querySelectorAll('.screen').forEach(x => x.classList.toggle('on', x.id === id)); }
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(b.dataset.go));
+for (const id of ['vr', 'swap']) {
+  const box = document.getElementById(id);
+  box.checked = localStorage.getItem(id) === '1';
+  box.onchange = () => localStorage.setItem(id, box.checked ? '1' : '0');
+}
+if (sessionStorage.getItem('screen')) { show(sessionStorage.getItem('screen')); sessionStorage.removeItem('screen'); }
+for (const id of ['camera', 'fps', 'strength']) {
+  const list = document.getElementById(id);
+  list.value = localStorage.getItem(id) || list.value;
+  list.onchange = () => localStorage.setItem(id, list.value);
+}
+// Loading screen: climbs to 95% on its own and reaches 100% once the game is ready
+let loadTimer, ready, done;
+const loader = document.getElementById('loader');
+function startLoading(name) {
+  let percent = 1;
+  ready = false;
+  const paint = () => {
+    document.getElementById('fill').style.width = percent + '%';
+    document.getElementById('percent').textContent = percent + '%';
+  };
+  document.getElementById('title').textContent = name;
+  paint();
+  loader.classList.add('on');
+  clearInterval(loadTimer);
+  loadTimer = setInterval(() => {
+    if (percent < (ready ? 100 : 95)) { percent++; paint(); }
+    else if (percent === 100) { clearInterval(loadTimer); setTimeout(done, 300); }
+  }, 30);
+}
+function finishLoading() { ready = true; return new Promise(resolve => done = resolve); }
+function hideLoading() { clearInterval(loadTimer); loader.classList.remove('on'); }
+// Android back key
+function goBack() {
+  if (document.getElementById('menu').hidden || loader.classList.contains('on')) { sessionStorage.setItem('screen', 'games'); return 'reload'; }
+  if (document.getElementById('home').classList.contains('on')) return 'exit';
+  show('home'); return 'ok';
+}
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const $ = s => document.querySelector(s);
+const canvas = $('#c'), g = canvas.getContext('2d');
+const video = document.createElement('video');
+video.playsInline = video.muted = true;
+let detected = 0, game, last = 0, tracker, vr, hands = [], orbs = [], score = 0, lastTime = -1;
+
+// Keeps each hand's identity, removes jitter and bridges short dropouts
+let tracks = [];
+function smooth(found, now) {
+  const free = [...tracks], next = [];
+  for (const h of found) {
+    const dist = t => Math.hypot(t.pts[0].x - h.pts[0].x, t.pts[0].y - h.pts[0].y);
+    const old = free.sort((a, b) => dist(a) - dist(b))[0];
+    const t = old && dist(old) < .25 ? free.shift() : { vote: 0, speed: [] };
+    // one wrong left/right guess must not flip the hand
+    t.vote = Math.max(-5, Math.min(5, t.vote + (h.side === 'L' ? 1 : -1)));
+    const dt = Math.max((now - t.seen) / 1000 || .033, .001);
+    const alpha = cut => 1 / (1 + 1 / (2 * Math.PI * cut * dt));
+    // One Euro filter: strong smoothing when still, little delay when moving
+    t.pts = !t.pts ? h.pts : h.pts.map((p, i) => {
+      const q = t.pts[i];
+      const v = Math.hypot(p.x - q.x, p.y - q.y) / dt;
+      t.speed[i] = (t.speed[i] || 0) + (v - (t.speed[i] || 0)) * alpha(1);
+      const a = alpha(1.2 + 10 * t.speed[i]);
+      return { x: q.x + (p.x - q.x) * a, y: q.y + (p.y - q.y) * a, z: q.z + (p.z - q.z) * a * .6 };
+    });
+    Object.assign(t, { seen: now, target: t.pts, pinch: h.pinch, side: t.vote >= 0 ? 'L' : 'R' });
+    next.push(t);
+  }
+  if (next.length === 2 && next[0].side === next[1].side)
+    next[1].side = next[0].side === 'L' ? 'R' : 'L';
+  for (const t of free) if (now - t.seen < 180 && next.length < 2) next.push(t);
+  return tracks = next;
+}
+
+function newOrb(i) {
+  const o = { x: (Math.random() - .5) * .8, y: (Math.random() - .5) * .5, r: .07, hue: Math.random() * 360, vy: 0 };
+  if (game === 'rain') Object.assign(o, { y: -.45 - Math.random() * .5, hue: 48, vy: .15 + Math.random() * .12, star: true });
+  if (game === 'dodge') Object.assign(o, { y: -.45 - Math.random() * .8, hue: 0, r: .055, vy: .18 + Math.random() * .15 });
+  if (game === 'colors') { o.bad = i % 2 === 1; o.hue = o.bad ? 0 : 125; o.born = performance.now() + Math.random() * 1500; }
+  return o;
+}
+
+// Move everything and check what the hands are touching
+function step(now, vw, H) {
+  const dt = Math.min((now - last) / 1000, .05);
+  last = now;
+  if (game === 'dodge' && hands.length) score += dt; // seconds survived
+  orbs.forEach((o, i) => {
+    o.y += o.vy * dt;
+    if (o.y > .45 || (o.born && now - o.born > 4000)) return void (orbs[i] = newOrb(i));
+    const hit = hands.some(h => (game === 'dodge' ? [8, 9] : [8]).some(n =>
+      Math.hypot(h.target[n].x - o.x, h.target[n].y - o.y * H / vw / .75) < o.r * (h.pinch && game === 'pop' ? 1.8 : 1)));
+    if (!hit) return;
+    if (game === 'dodge') score = 0;
+    else score = Math.max(0, score + (o.bad ? -3 : 1));
+    orbs[i] = newOrb(i);
+    navigator.vibrate?.(game === 'dodge' || o.bad ? 200 : 30);
+  });
+}
+
+const LEVELS = {
+  low:  { size: [320, 240], wait: 66, confidence: .6 },
+  mid:  { size: [640, 480], wait: 33, confidence: .45 },
+  high: { size: [960, 720], wait: 0,  confidence: .3 }
+};
+let mirror = false, drawn = 0;
+async function openCamera(choice) {
+  const [width, height] = LEVELS[$('#strength').value].size;
+  video.srcObject?.getTracks().forEach(t => t.stop());
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false,
+    video: { ...choice, width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: +$('#fps').value } } });
+  await video.play();
+  // selfie cameras and webcams have to behave like a mirror
+  mirror = video.srcObject.getVideoTracks()[0].getSettings().facingMode !== 'environment';
+}
+
+async function start(mode) {
+  game = mode;
+  vr = $('#vr').checked;
+  const say = t => $('#msg').textContent = t;
+  try {
+    if (vr) document.documentElement.requestFullscreen?.()
+      .then(() => screen.orientation.lock?.('landscape')).catch(() => {});
+    say('Kamera wird geöffnet…');
+    await openCamera({ facingMode: $('#camera').value });
+    say('Hand-Tracking wird geladen…');
+    const { HandLandmarker, FilesetResolver } = await import(CDN + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(CDN + '/wasm');
+    const options = delegate => ({ baseOptions: { modelAssetPath: MODEL, delegate },
+      runningMode: 'VIDEO', numHands: 2,
+      minHandDetectionConfidence: .5,
+      minHandPresenceConfidence: LEVELS[$('#strength').value].confidence,
+      minTrackingConfidence: LEVELS[$('#strength').value].confidence });
+    tracker = await HandLandmarker.createFromOptions(files, options('GPU'))
+      .catch(() => HandLandmarker.createFromOptions(files, options('CPU')));
+    await loadHands();
+    await finishLoading();
+    orbs = Array.from({ length: game === 'pop' ? 4 : 5 }, (_, i) => newOrb(i));
+    $('#menu').hidden = true;
+    canvas.hidden = false;
+    $('#torch').hidden = $('#flip').hidden = $('#back').hidden = false;
+    hideLoading();
+    navigator.wakeLock?.request('screen').catch(() => {});
+    requestAnimationFrame(loop);
+  } catch (e) {
+    document.querySelectorAll('button[data-game]').forEach(x => x.disabled = false);
+    hideLoading();
+    say('Start fehlgeschlagen: ' + e.message + '. Prüfe Internet und Kamera.');
+  }
+}
+
+// Turn camera coordinates into view coordinates (units of view width, centre = 0)
+function toView(p, viewW, viewH) {
+  const s = Math.max(viewW / video.videoWidth, viewH / video.videoHeight);
+  return { x: (mirror ? -1 : 1) * (p.x - .5) * video.videoWidth * s / viewW,
+           y: (p.y - .5) * video.videoHeight * s / viewW,
+           z: p.z * video.videoWidth * s / viewW };
+}
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (now - drawn < 1000 / $('#fps').value - 4) return; // chosen frame rate
+  drawn = now;
+  const dpr = Math.min(devicePixelRatio, 1280 / innerWidth);
+  const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const vw = vr ? W / 2 : W;
+
+  if (video.readyState > 1 && video.currentTime !== lastTime && now - detected >= LEVELS[$('#strength').value].wait) {
+    detected = now;
+    lastTime = video.currentTime;
+    const found = tracker.detectForVideo(video, now);
+    const sides = (found.handedness || found.handednesses).map(h => h[0].categoryName);
+    hands = found.landmarks.map((lm, n) => {
+      const pts = lm.map(p => toView(p, vw, H));
+      const palm = Math.hypot(pts[0].x - pts[9].x, pts[0].y - pts[9].y);
+      const pinch = Math.hypot(pts[4].x - pts[8].x, pts[4].y - pts[8].y) < palm * .4;
+      // which model hand goes on which real hand; the checkbox reverses it
+      return { pts, target: pts, pinch, side: ((sides[n] === 'Left') !== $('#swap').checked) !== mirror ? 'L' : 'R' };
+    });
+    hands = smooth(hands, now);
+  }
+
+  step(now, vw, H);
+  renderHands(Math.round(vw), H);
+  for (let eye = 0; eye < (vr ? 2 : 1); eye++) draw(eye, vw, H);
+}
+
+// Endless yellow office rooms, painted once and then reused
+let room;
+function makeRoom(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  const at = (X, Y, z) => [w / 2 + X * w / 2 / z, h / 2 + Y * h / 2 / z];
+  const quad = (color, ...p) => {
+    x.fillStyle = color; x.beginPath();
+    p.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...at(...q)));
+    x.fill();
+  };
+  quad('#b5a44a', [-1,-1,1], [1,-1,1], [1,1,1], [-1,1,1]);
+  for (let z = 9; z >= 1; z--) {
+    const f = z + 1, light = 68 - z * 4;
+    quad(`hsl(52 45% ${light - 22}%)`, [-1,1,z], [1,1,z], [1,1,f], [-1,1,f]);
+    quad(`hsl(55 35% ${light + 8}%)`, [-1,-1,z], [1,-1,z], [1,-1,f], [-1,-1,f]);
+    for (const side of [-1, 1]) {
+      const open = (z + (side > 0 ? 1 : 0)) % 3 === 0; // doorway into the next room
+      quad(`hsl(53 ${open ? 40 : 55}% ${open ? light - 18 : light - 6}%)`,
+           [side,-1,z], [side,-1,f], [side,1,f], [side,1,z]);
+      for (let k = .2; k < 1 && !open; k += .2) // wallpaper stripes
+        quad(`hsl(50 45% ${light - 14}%)`, [side,-1,z+k], [side,-1,z+k+.025], [side,.88,z+k+.025], [side,.88,z+k]);
+      quad(`hsl(45 30% ${light - 28}%)`, [side,.88,z], [side,.88,f], [side,1,f], [side,1,z]);
+    }
+    if (z % 2) quad('#fffbe0', [-.35,-.99,z+.2], [.35,-.99,z+.2], [.35,-.99,z+.75], [-.35,-.99,z+.75]);
+  }
+  return c;
+}
+
+// 3D hands cut out of the model and posed from the 21 tracked points
+let renderer, scene, camera;
+const rigs = {};
+const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+const FINGERS = { thumb: [1, 2, 3, 4], index: [5, 6, 7, 8], pinkie: [9, 10, 11, 12] /* third model finger follows the middle finger */ };
+
+function basis(wrist, index, pinkie) {
+  const up = index.clone().add(pinkie).multiplyScalar(.5).sub(wrist).normalize();
+  const across = index.clone().sub(pinkie);
+  across.addScaledVector(up, -across.dot(up)).normalize();
+  return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, up, V().crossVectors(across, up)));
+}
+
+async function loadHands() {
+  if (renderer) return;
+  const gltf = await new GLTFLoader().loadAsync('hands.glb');
+  renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  scene = new THREE.Scene();
+  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -5000, 5000);
+  const sun = new THREE.DirectionalLight(0xfff2c0, 2);
+  sun.position.set(-1, 2, 3);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x776633, 2), sun);
+
+  for (const side of ['L', 'R']) {
+    const model = clone(gltf.scene), group = new THREE.Group();
+    group.add(model);
+    group.updateMatrixWorld(true);
+    const bones = {};
+    model.traverse(o => {
+      const m = o.isBone && o.name.match(/^(hand|thumb\d|index\d|pinkie\d)_([LR])/);
+      if (m && m[2] === side) bones[m[1]] = o;
+    });
+    // keep only the triangles that move with this hand
+    model.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      const keep = new Set(Object.values(bones).map(b => o.skeleton.bones.indexOf(b)));
+      const { skinIndex, skinWeight } = o.geometry.attributes;
+      const mine = v => {
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (keep.has(skinIndex.getComponent(v, k))) w += skinWeight.getComponent(v, k);
+        return w > .5;
+      };
+      const all = o.geometry.index.array, out = [];
+      for (let i = 0; i < all.length; i += 3)
+        if (mine(all[i]) && mine(all[i + 1]) && mine(all[i + 2])) out.push(all[i], all[i + 1], all[i + 2]);
+      o.geometry = o.geometry.clone();
+      o.geometry.setIndex(out);
+      o.frustumCulled = false;
+      o.visible = out.length > 0;
+    });
+    const at = n => bones[n].getWorldPosition(V());
+    const rig = { group, bones, wrist: at('hand'), rest: {} };
+    rig.basis = basis(rig.wrist, at('index1'), at('pinkie1'));
+    rig.palm = at('index1').add(at('pinkie1')).multiplyScalar(.5).distanceTo(rig.wrist);
+    for (const name in bones) rig.rest[name] = bones[name].quaternion.clone();
+    scene.add(group);
+    rigs[side] = rig;
+  }
+}
+
+function pose(rig, pts, vw) {
+  const P = pts.map(p => new THREE.Vector3(p.x, -p.y, -p.z).multiplyScalar(vw));
+  const { group, bones } = rig;
+  group.quaternion.copy(basis(P[0], P[5], P[17])).multiply(rig.basis.clone().invert());
+  const k = P[5].clone().add(P[17]).multiplyScalar(.5).distanceTo(P[0]) / rig.palm;
+  group.scale.setScalar(k);
+  group.position.copy(P[0]).sub(rig.wrist.clone().multiplyScalar(k).applyQuaternion(group.quaternion));
+  for (const name in bones) bones[name].quaternion.copy(rig.rest[name]);
+  group.updateMatrixWorld(true);
+  for (const [finger, ids] of Object.entries(FINGERS)) {
+    for (let i = 0; i < 3; i++) {
+      const bone = bones[finger + (i + 1)], next = bones[finger + (i + 2)];
+      if (!bone) continue;
+      // bones point along the line to the next joint; the tip keeps that local axis
+      const axis = (next ? next.position : bone.position).clone().normalize();
+      const world = bone.getWorldQuaternion(Q());
+      const want = P[ids[i + 1]].clone().sub(P[ids[i]]).normalize();
+      world.premultiply(Q().setFromUnitVectors(axis.applyQuaternion(world), want));
+      bone.quaternion.copy(bone.parent.getWorldQuaternion(Q()).invert().multiply(world));
+      bone.updateMatrixWorld(true);
+    }
+  }
+}
+
+function renderHands(w, h) {
+  const size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== w || size.y !== h) {
+    renderer.setSize(w, h, false);
+    Object.assign(camera, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 });
+    camera.updateProjectionMatrix();
+  }
+  for (const side in rigs) {
+    const hand = hands.find(x => x.side === side);
+    rigs[side].group.visible = !!hand;
+    if (hand) pose(rigs[side], hand.pts, w);
+  }
+  renderer.render(scene, camera);
+}
+
+function draw(eye, vw, H) {
+  g.save();
+  g.beginPath(); g.rect(eye * vw, 0, vw, H); g.clip();
+  g.translate(eye * vw + vw / 2, H / 2);
+  if (!room || room.width !== Math.round(vw) || room.height !== H) room = makeRoom(Math.round(vw), H);
+  g.drawImage(room, -vw / 2, -H / 2, vw, H);
+
+  const shift = vr ? (eye ? -1 : 1) * vw * .012 : 0; // makes orbs float in front
+  for (const o of orbs) {
+    const x = o.x * vw + shift, y = o.y * H / .75, r = o.r * vw;
+    const grad = g.createRadialGradient(x - r / 3, y - r / 3, r / 8, x, y, r);
+    grad.addColorStop(0, '#fff');
+    grad.addColorStop(1, `hsl(${o.hue} 85% 50%)`);
+    g.fillStyle = grad;
+    g.beginPath();
+    if (o.star) for (let k = 0; k < 10; k++) {
+      const a = k * Math.PI / 5, q = k % 2 ? r * .5 : r * 1.2;
+      g.lineTo(x + q * Math.sin(a), y - q * Math.cos(a));
+    } else if (game === 'pop') { // balloon with knot and string
+      g.ellipse(x, y, r * .85, r * 1.1, 0, 0, 7);
+      g.moveTo(x, y + r); g.lineTo(x - r * .2, y + r * 1.35); g.lineTo(x + r * .2, y + r * 1.35);
+      g.strokeStyle = '#444'; g.lineWidth = 2;
+      g.stroke();
+    } else g.arc(x, y, r, 0, 7);
+    g.fill();
+  }
+
+  g.drawImage(renderer.domElement, -vw / 2, -H / 2, vw, H);
+
+  g.fillStyle = '#fff';
+  g.font = `bold ${vw * .05}px system-ui`;
+  g.textAlign = 'center';
+  g.strokeStyle = '#000';
+  g.lineWidth = vw * .008;
+  g.strokeText('Punkte ' + Math.floor(score), 0, -H / 2 + vw * .09);
+  g.fillText('Punkte ' + Math.floor(score), 0, -H / 2 + vw * .09);
+  g.restore();
+}
+
+document.querySelectorAll('button[data-game]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('button[data-game]').forEach(x => x.disabled = true);
+  startLoading(b.getAttribute('aria-label'));
+  start(b.dataset.game);
+});
+
+// Fullscreen button: only in a web browser, the Android app is already fullscreen
+const full = $('#full');
+full.hidden = location.hostname === 'app.local' || !document.fullscreenEnabled;
+full.onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen()
+    .then(() => screen.orientation.lock?.('landscape')).catch(() => {});
+};
+document.addEventListener('fullscreenchange', () =>
+  full.textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild');
+
+// Camera flashlight, switched through the running video track
+let lit = false;
+$('#torch').onclick = async () => {
+  const button = $('#torch'), track = video.srcObject.getVideoTracks()[0];
+  try {
+    if (!track.getCapabilities?.().torch) throw new Error('no torch');
+    await track.applyConstraints({ advanced: [{ torch: !lit }] });
+    lit = !lit;
+    button.textContent = lit ? 'Licht aus' : 'Licht an';
+  } catch {
+    button.textContent = 'Licht nicht verfügbar';
+  }
+};
+
+$('#flip').onclick = async () => {
+  const button = $('#flip'), now = video.srcObject.getVideoTracks()[0].getSettings();
+  button.disabled = true;
+  try {
+    if (now.facingMode) await openCamera({ facingMode: { exact: now.facingMode === 'user' ? 'environment' : 'user' } });
+    else { // PC: step through the connected webcams
+      const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+      const next = cams[(cams.findIndex(d => d.deviceId === now.deviceId) + 1) % cams.length];
+      await openCamera({ deviceId: { exact: next.deviceId } });
+    }
+  } catch {
+    await openCamera({});
+  }
+  lit = false;
+  $('#torch').textContent = 'Licht an';
+  button.disabled = false;
+};
+$('#back').onclick = () => { sessionStorage.setItem('screen', 'games'); location.reload(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#back').hidden) $('#back').onclick(); });
+// lets the Windows program know that its window is still open
+if (location.hostname === '127.0.0.1') setInterval(() => fetch('ping'), 2000);
+</script>
+</body>
+</html>
